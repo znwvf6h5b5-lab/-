@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070b18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Уворачивайся">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>Уворачивайся</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Unbounded:wght@600;800&display=swap">
 <style>
@@ -63,6 +69,7 @@
   #skins button[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 16px rgba(255,200,80,.4); }
   #skins button:disabled { cursor: default; opacity: .5; }
   #skins canvas { width: 44px; height: 52px; }
+  #skins small { font-size: 10px; line-height: 1.25; font-weight: 400; }
   @media (max-height: 560px) { #ovDesc { padding: 8px 14px; } .big { font-size: 26px; } .stats { margin: 4px 0; grid-template-columns: repeat(6, minmax(0, 1fr)); } #ovDesc { width: min(100%, 480px); } #startBtn { padding: 11px 36px; } }
   @media (prefers-reduced-motion: reduce) { #overlay.show > * { animation: none; } }
 </style>
@@ -74,7 +81,7 @@
 <div id="status"></div>
 <div id="overlay" class="show">
   <h1 id="ovTitle">УВОРАЧИВАЙСЯ</h1>
-  <p id="ovDesc">Водите пальцем или мышью,<br>на компьютере также стрелки и A/D<br><br>
+  <p id="ovDesc">Свайпайте пальцем или водите мышью,<br>на компьютере также стрелки и A/D<br><br>
   Бонусы: <span style="color:#7dffa8">щит</span>, <span style="color:#c79bff">замедление</span>,<br>
   <span style="color:#ff8fa3">магнит</span> и <span style="color:#6ee7ff">уменьшение</span></p>
   <button id="startBtn" type="button">Играть</button>
@@ -145,10 +152,10 @@
   // звук можно включить только после нажатия пользователя
   const skinsEl = document.getElementById('skins');
   const SKINS = [
-    { name: 'Комета',  need: 0,  body: ['#8fdcff', '#ffffff', '#4a9fe0'], wing: '#ff9f43' },
-    { name: 'Изумруд', need: 15, body: ['#7dffa8', '#eafff1', '#1f9e63'], wing: '#ffd166' },
-    { name: 'Рубин',   need: 40, body: ['#ff8fa3', '#fff0f3', '#c4264e'], wing: '#8fdcff' },
-    { name: 'Золото',  need: 80, body: ['#ffd166', '#fffbe8', '#c98a12'], wing: '#ff5d73' }
+    { name: 'Комета', perk: 'комбо 6 с', combo: 6,  need: 0,  body: ['#8fdcff', '#ffffff', '#4a9fe0'], wing: '#ff9f43' },
+    { name: 'Изумруд', perk: 'магнит 10 с', magnet: 10, need: 15, body: ['#7dffa8', '#eafff1', '#1f9e63'], wing: '#ffd166' },
+    { name: 'Рубин', perk: 'меньше на 10%', size: 0.9,   need: 40, body: ['#ff8fa3', '#fff0f3', '#c4264e'], wing: '#8fdcff' },
+    { name: 'Золото', perk: 'щит на старте', shield: true,  need: 80, body: ['#ffd166', '#fffbe8', '#c98a12'], wing: '#ff5d73' }
   ];
   const SECTORS = [
     ['#070b18', '#0d1a3a'], ['#0d0718', '#3a1250'], ['#04130f', '#0b3b33'],
@@ -176,7 +183,9 @@
       const pc = pic.getContext('2d');
       pc.translate(44, 54);
       drawRocket(pc, 32, k);
-      b.append(pic, k.name);
+      const perk = document.createElement('small');
+      perk.textContent = k.perk;
+      b.append(pic, k.name, perk);
       if (b.disabled) b.append(document.createElement('br'), wallet + '/' + k.need + ' ★');
       b.addEventListener('click', () => {
         skin = i;
@@ -273,20 +282,36 @@
   }
 
   const MISSIONS = [
-    { text: 'продержись 60 секунд', goal: 60, reward: 10, value: () => Math.floor(elapsed) },
-    { text: 'пролети впритирку 5 раз', goal: 5, reward: 8, value: () => run.near },
-    { text: 'собери 8 звёзд', goal: 8, reward: 8, value: () => run.stars },
-    { text: 'пройди метеоритный дождь', goal: 1, reward: 12, value: () => run.showers }
+    { text: 'Секунды', goal: 60, grow: 15, reward: 10, value: () => Math.floor(elapsed) },
+    { text: 'Впритирку', goal: 5, grow: 2, reward: 8, value: () => run.near },
+    { text: 'Звёзды', goal: 8, grow: 3, reward: 8, value: () => run.stars },
+    { text: 'Дожди', goal: 1, grow: 0, reward: 12, value: () => run.showers },
+    { text: 'Бонусы', goal: 3, grow: 1, reward: 8, value: () => run.pickups },
+    { text: 'Комбо', goal: 3, grow: 1, reward: 10, value: () => run.bestCombo },
+    { text: 'Чёрные дыры', goal: 1, grow: 0, reward: 15, value: () => run.holes }
   ];
-  let run = { near: 0, stars: 0, showers: 0, holes: 0, bestCombo: 0, mission: false };
-  let missionIdx = 0, combo = 0, comboTime = 0, magnetTime = 0, shrinkTime = 0;
+  let run = { near: 0, stars: 0, showers: 0, holes: 0, pickups: 0, bestCombo: 0 };
+  let combo = 0, comboTime = 0, magnetTime = 0, shrinkTime = 0;
   let hole = null, holeAt = 80, drift = 0, trail = [], trailTimer = 0;
   let musicTimer = 0, beat = 0, tutorial = [];
-  try { missionIdx = Math.abs(Math.trunc(Number(localStorage.getItem('dodge_mission')) || 0)) % MISSIONS.length; } catch (e) {}
-  let nextMissionIdx = missionIdx, tutorSeen = false, recordShown = false, countdown = 0;
+  let tutorSeen = false, recordShown = false, countdown = 0;
   try { tutorSeen = localStorage.getItem('dodge_tutor') === '1'; } catch (e) {}
-  const sizeK = () => (shrinkTime > 0 ? 0.65 : 1);
-  const mission = () => MISSIONS[missionIdx];
+  const sizeK = () => (shrinkTime > 0 ? 0.65 : 1) * (SKINS[skin].size || 1);
+
+  // три задания сразу; выполненное заменяется следующим со следующего забега
+  let slots = [0, 1, 2], nextId = 3, completed = 0, missions = [];
+  try {
+    const m = JSON.parse(localStorage.getItem('dodge_missions'));
+    const ok = i => Number.isInteger(i) && i >= 0 && i < MISSIONS.length;
+    if (m && Array.isArray(m.slots) && m.slots.length === 3 && m.slots.every(ok) && ok(m.nextId)) {
+      slots = m.slots; nextId = m.nextId; completed = Number(m.completed) || 0;
+    }
+  } catch (e) {}
+
+  function newMissions() {
+    const tier = Math.floor(completed / MISSIONS.length);
+    return slots.map(id => ({ ...MISSIONS[id], goal: MISSIONS[id].goal + MISSIONS[id].grow * tier, done: false }));
+  }
 
   function addStars(n) {
     const before = wallet;
@@ -297,14 +322,19 @@
     }
   }
 
-  function checkMission() {
-    if (run.mission || mission().value() < mission().goal) return;
-    run.mission = true;
-    announce('Задание выполнено: +' + mission().reward + ' ★');
-    addStars(mission().reward);
-    nextMissionIdx = (missionIdx + 1) % MISSIONS.length;
-    store('dodge_mission', nextMissionIdx);
-    beep(600, 1300, 0.45, 'triangle');
+  function checkMissions() {
+    missions.forEach((m, i) => {
+      if (m.done || m.value() < m.goal) return;
+      m.done = true;
+      completed++;
+      while (slots.includes(nextId)) nextId = (nextId + 1) % MISSIONS.length;
+      slots[i] = nextId;
+      nextId = (nextId + 1) % MISSIONS.length;
+      store('dodge_missions', JSON.stringify({ slots, nextId, completed }));
+      announce(m.text + ': задание выполнено, +' + m.reward + ' ★');
+      addStars(m.reward);
+      beep(600, 1300, 0.45, 'triangle');
+    });
   }
 
   // чёрная дыра: притягивает ракету, пока пролетает мимо
@@ -378,7 +408,7 @@
       const note = [110, 110, 165, 131, 98, 98, 147, 165][beat++ % 8];
       beep(note, note * 0.98, 0.16, 'triangle', 0.05);
     }
-    checkMission();
+    checkMissions();
   }
 
   function initAudio() {
@@ -808,7 +838,7 @@
     pickups = [];
     popups = [];
     bonus = slowTime = safeTime = 0;
-    shield = false;
+    shield = !!SKINS[skin].shield;
     bonusTimer = 6;
     stardust = [];
     starTimer = 2;
@@ -816,8 +846,8 @@
     showerTimer = 40;
     sector = 0;
     banners = [];
-    run = { near: 0, stars: 0, showers: 0, holes: 0, bestCombo: 0, mission: false };
-    missionIdx = nextMissionIdx;
+    run = { near: 0, stars: 0, showers: 0, holes: 0, pickups: 0, bestCombo: 0 };
+    missions = newMissions();
     recordShown = false;
     countdown = 0;
     combo = comboTime = magnetTime = shrinkTime = drift = trailTimer = musicTimer = beat = 0;
@@ -827,7 +857,7 @@
     tutorial = [];
     if (!tutorSeen) {
       const touch = window.matchMedia('(pointer: coarse)').matches;
-      tutorial = [[0.2, touch ? 'Водите пальцем влево и вправо' : 'Двигайте мышью или стрелками'], [5, 'Ловите ★ и цветные бонусы'], [11, 'Пролетайте впритирку ради очков']];
+      tutorial = [[0.2, touch ? 'Свайпайте влево и вправо в любом месте' : 'Двигайте мышью или стрелками'], [5, 'Ловите ★ и цветные бонусы'], [11, 'Пролетайте впритирку ради очков']];
     }
     shake = 0;
     statusEl.textContent = '';
@@ -932,7 +962,7 @@
       const cell = (value, label) => `<span><b>${value}</b>${label}</span>`;
       ovDesc.innerHTML = `<b class="big">${score}</b><span class="note">Лучший результат: ${best}</span>
         <span class="stats">${cell(Math.floor(elapsed) + ' с', 'время')}${cell('+' + run.stars, 'звёзды')}${cell(run.near, 'впритирку')}${cell('×' + run.bestCombo, 'комбо')}${cell(run.showers, 'дожди')}${cell(run.holes, 'дыры')}</span>
-        <span class="note">Задание ${run.mission ? 'выполнено ✓' : 'не выполнено'}<br>
+        <span class="note">Заданий выполнено: ${missions.filter(m => m.done).length} из 3<br>
         ${nextSkin ? 'До ракеты «' + nextSkin.name + '»: ' + (nextSkin.need - wallet) + ' ★' : 'Все ракеты открыты'}</span>`;
       startBtn.textContent = 'Ещё раз';
       restartBtn.hidden = true;
@@ -961,13 +991,14 @@
       b.y += 150 * worldDt;
       const got = state === 'playing' && Math.hypot(b.x - playerX, b.y - py) < r + 18;
       if (got) {
+        run.pickups++;
         if (b.kind === 'shield') {
           if (shield) bonus += 25;
           popup(shield ? '+25' : 'Щит', b.x, py - 40, '#7dffa8');
           shield = true;
         }
         else if (b.kind === 'slow') { slowTime = 4; popup('Замедление', b.x, py - 40, '#c79bff'); }
-        else if (b.kind === 'magnet') { magnetTime = 7; popup('Магнит', b.x, py - 40, '#ff8fa3'); }
+        else if (b.kind === 'magnet') { magnetTime = SKINS[skin].magnet || 7; popup('Магнит', b.x, py - 40, '#ff8fa3'); }
         else { shrinkTime = 6; popup('Уменьшение', b.x, py - 40, '#6ee7ff'); }
         beep(440, 990, 0.2, 'triangle');
       }
@@ -981,7 +1012,7 @@
     }
     if (state === 'playing') {
       const lines = ['★ ' + wallet,
-        run.mission ? 'Задание выполнено' : 'Задание: ' + mission().text + ' (' + Math.min(mission().value(), mission().goal) + '/' + mission().goal + ')'];
+        ...missions.map(m => m.done ? '✓ ' + m.text : m.text + ' ' + Math.min(m.value(), m.goal) + '/' + m.goal)];
       if (shield) lines.push('Щит активен');
       if (slowTime > 0) lines.push('Замедление: ' + Math.ceil(slowTime) + ' с');
       if (magnetTime > 0) lines.push('Магнит: ' + Math.ceil(magnetTime) + ' с');
@@ -1057,7 +1088,7 @@
         const gap = Math.max(o.x - playerX, playerX - (o.x + o.w), 0) - r * 0.95;
         if (gap >= 0 && gap < 18 && safeTime <= 0) {
           combo++;
-          comboTime = 4;
+          comboTime = SKINS[skin].combo || 4;
           run.near++;
           run.bestCombo = Math.max(run.bestCombo, combo);
           const gain = 5 * Math.min(combo, 5);
@@ -1473,12 +1504,26 @@
     requestAnimationFrame(loop);
   }
 
+  // палец двигает ракету на длину свайпа из любого места; мышь ведёт её напрямую
+  let swipeId = null, swipeX = 0;
   function onPointer(e) {
-    if (e.isPrimary && (state === 'playing' || countdown > 0)) targetX = clampX(e.clientX);
+    if (!e.isPrimary) return;
+    const active = state === 'playing' || countdown > 0;
+    if (e.pointerType === 'mouse') {
+      if (active) targetX = clampX(e.clientX);
+      return;
+    }
+    if (e.type === 'pointerdown') {
+      swipeId = e.pointerId;
+      canvas.setPointerCapture(e.pointerId);
+    } else if (e.pointerId !== swipeId) return;
+    else if (active) targetX = clampX(targetX + (e.clientX - swipeX) * 1.3);
+    swipeX = e.clientX;
   }
 
   canvas.addEventListener('pointerdown', onPointer, { passive: true });
   canvas.addEventListener('pointermove', onPointer, { passive: true });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { swipeId = null; });
 
   const moveKeys = ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'];
   window.addEventListener('keydown', e => {
@@ -1531,6 +1576,11 @@
   playerX = targetX = W / 2;
   requestAnimationFrame(loop);
 })();
+</script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 </script>
 </body>
 </html>
